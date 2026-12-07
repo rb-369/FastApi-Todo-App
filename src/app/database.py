@@ -14,10 +14,15 @@ T    = TypeVar("T")
 
 # ------------------------------------------ Database Engines & Sessions ------------------------------------------
 
-api_engine = create_async_engine(settings.db.api_db_url, echo=False, pool_pre_ping=True, pool_size=10, max_overflow=20,)
+def _make_async_engine(url: str):
+    if url.startswith("sqlite"):
+        return create_async_engine(url, echo=False)
+    return create_async_engine(url, echo=False, pool_pre_ping=True, pool_size=10, max_overflow=20)
+
+api_engine = _make_async_engine(settings.db.api_db_url)
 APIAsyncSession: Callable[[], AsyncSession] = sessionmaker(bind=api_engine, class_=AsyncSession, expire_on_commit=False)
 
-db_engine = create_async_engine(settings.db.db_url, echo=False, pool_pre_ping=True, pool_size=10, max_overflow=20,)
+db_engine = _make_async_engine(settings.db.db_url)
 AxentraAsyncSession: Callable[[], AsyncSession] = sessionmaker(bind=db_engine, class_=AsyncSession, expire_on_commit=False)
 
 # ------------------------------------------ Async Session Dependencies ------------------------------------------

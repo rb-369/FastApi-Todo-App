@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import Response
 from typing import Optional, Any, Union ,Generic ,TypeVar
 
-from src.app.settings import get_settings
+from app.settings import get_settings
 
 logger = logging.getLogger("uvicorn.error")
 

@@ -70,23 +70,43 @@ class DatabaseSettings(CommonSettings):
     api_db_name: str     = Field(default="", env="API_DB_NAME")
 
     # DB
+    use_sqlite: bool  = Field(default=True, env="USE_SQLITE")
     db_user: str      = Field(default="", env="DB_USER")
     db_name: str      = Field(default="", env="DB_NAME")
     db_host: str      = Field(default="", env="DB_HOST")
     db_port: str      = Field(default="", env="DB_PORT")
     db_password: str  = Field(default="", env="DB_PASSWORD")
+    sqlite_db_path: str = Field(default=str(Path(__file__).parents[1] / "todo.db"), env="SQLITE_DB_PATH")
+
+    @property
+    def _sqlite_async_url(self) -> str:
+        return f"sqlite+aiosqlite:///{Path(self.sqlite_db_path).as_posix()}"
+
+    @property
+    def _sqlite_sync_url(self) -> str:
+        return f"sqlite:///{Path(self.sqlite_db_path).as_posix()}"
 
     @property
     def api_db_url(self) -> str:
-        return f"mysql+aiomysql://{self.api_db_user}:{self.api_db_password}@{self.api_db_host}:{self.api_db_port}/{self.api_db_name}"
+        if not self.use_sqlite and self.api_db_host and self.api_db_name:
+            return f"mysql+aiomysql://{self.api_db_user}:{self.api_db_password}@{self.api_db_host}:{self.api_db_port}/{self.api_db_name}"
+        return self._sqlite_async_url
 
     @property
     def db_url(self) -> str:
-        return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        if not self.use_sqlite and self.db_host and self.db_name:
+            return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        return self._sqlite_async_url
     
     @property
     def db_url_sync(self) -> str:
-        return f"postgresql+psycopg2://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        if not self.use_sqlite and self.db_host and self.db_name:
+            return f"postgresql+psycopg2://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+        return self._sqlite_sync_url
+
+    @property
+    def axentra_db_url_sync(self) -> str:
+        return self.db_url_sync
 
 
 # --------------------------------------------------------------- MASTER SETTINGS ---------------------------------------------------

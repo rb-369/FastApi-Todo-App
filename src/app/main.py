@@ -1,9 +1,15 @@
-import uvloop
 import asyncio
 import os
 import sys
 import logging
 
+if sys.platform != "win32":
+    import uvloop
+    asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+
+from fastapi import FastAPI, Request
+
+from fastapi import FastAPI, Request
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -11,14 +17,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import HTTP_500_INTERNAL_SERVER_ERROR
 from prometheus_fastapi_instrumentator import Instrumentator
 
-asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.settings import get_settings
+from app.database import Base, db_engine
 from app.utility import exception_handler, ApiResponse
 from app.project_schemas import APIResponse
 from app.cron import start_scheduler
-from app.routers import routers 
+from app.routers import routers
+import modules.V1.TodoManager.models  # noqa: F401  # Register Todo model metadata
 
 settings = get_settings()
 
@@ -77,6 +84,8 @@ routers(app)
 # --------------------------------------------- Lifespan Events ---------------------------------------------
 @app.on_event("startup")
 async def on_startup():
+    async with db_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     start_scheduler()
     print("🟢 App is starting up...")
 
