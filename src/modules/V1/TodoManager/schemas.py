@@ -76,3 +76,14 @@ class TodoResponse(TodoBase):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TodoSummaryResponse(BaseModel):
+    """Aggregated counts across all status and priority categories for the user."""
+
+    total: int
+    active: int
+    completed: int
+    high: int
+    medium: int
+    low: int

@@ -8,11 +8,14 @@ if sys.platform != "win32":
     asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import text
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import text
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -28,6 +31,7 @@ from app.utility import exception_handler, ApiResponse
 from app.project_schemas import APIResponse
 from app.cron import start_scheduler
 from app.routers import routers
+import modules.V1.AuthManager.models  # noqa: F401  # Register User model metadata
 import modules.V1.TodoManager.models  # noqa: F401  # Register Todo model metadata
 
 settings = get_settings()
@@ -69,8 +73,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     response = APIResponse.error(message="Validation Error", code=422)
-    response.data = {"errors": exc.errors()}
-    return ApiResponse(content=response.dict())
+    response.data = {"errors": jsonable_encoder(exc.errors())}
+    return ApiResponse(content=response.model_dump(), status_code=422)
 
 # -------------------------------------------------- Base Routes -------------------------------------------------
 @app.get("/", tags=["root"])
@@ -91,8 +95,11 @@ async def on_startup():
         await conn.run_sync(Base.metadata.create_all)
         if settings.db.use_sqlite:
             cols = (await conn.execute(text("PRAGMA table_info(todos)"))).fetchall()
-            if not any(col[1] == "due_date" for col in cols):
+            col_names = {col[1] for col in cols}
+            if "due_date" not in col_names:
                 await conn.execute(text("ALTER TABLE todos ADD COLUMN due_date DATETIME"))
+            if "user_id" not in col_names:
+                await conn.execute(text("ALTER TABLE todos ADD COLUMN user_id INTEGER"))
     start_scheduler()
     print("🟢 App is starting up...")
 
