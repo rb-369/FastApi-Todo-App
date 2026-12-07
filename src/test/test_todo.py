@@ -216,3 +216,34 @@ def test_delete_todo(client: TestClient):
 
     missing_del = client.delete("/api/v1/todos/999")
     assert missing_del.status_code == 404
+
+
+def test_due_date_future_accepted_and_past_rejected(client: TestClient):
+    # Past deadline rejected on POST
+    past_resp = client.post(
+        "/api/v1/todos/",
+        json={"title": "Past task", "due_date": "2020-01-01T10:00:00Z"},
+    )
+    assert past_resp.status_code == 422
+
+    # Future deadline accepted on POST
+    future_iso = "2035-06-15T14:30:00Z"
+    create_resp = client.post(
+        "/api/v1/todos/",
+        json={"title": "Future task", "due_date": future_iso},
+    )
+    assert create_resp.status_code == 201
+    todo_id = create_resp.json()["data"]["id"]
+    assert create_resp.json()["data"]["due_date"] is not None
+
+    # Past deadline rejected on PATCH
+    past_patch = client.patch(
+        f"/api/v1/todos/{todo_id}",
+        json={"due_date": "2020-01-01T10:00:00Z"},
+    )
+    assert past_patch.status_code == 422
+
+    # Clearing deadline to null via PATCH works
+    clear_patch = client.patch(f"/api/v1/todos/{todo_id}", json={"due_date": None})
+    assert clear_patch.status_code == 200
+    assert clear_patch.json()["data"]["due_date"] is None

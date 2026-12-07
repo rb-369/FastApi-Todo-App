@@ -8,9 +8,12 @@ if sys.platform != "win32":
     asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
 from fastapi import FastAPI, Request
+from sqlalchemy import text
 
 from fastapi import FastAPI, Request
+from sqlalchemy import text
 from fastapi import FastAPI, Request
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -86,6 +89,10 @@ routers(app)
 async def on_startup():
     async with db_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if settings.db.use_sqlite:
+            cols = (await conn.execute(text("PRAGMA table_info(todos)"))).fetchall()
+            if not any(col[1] == "due_date" for col in cols):
+                await conn.execute(text("ALTER TABLE todos ADD COLUMN due_date DATETIME"))
     start_scheduler()
     print("🟢 App is starting up...")
 

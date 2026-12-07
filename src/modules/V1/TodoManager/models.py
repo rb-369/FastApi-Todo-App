@@ -19,6 +19,7 @@ class Todo(Base):
     description = Column(Text, nullable=True)
     is_completed = Column(Boolean, default=False, nullable=False)
     priority = Column(String(20), default="medium", nullable=False)
+    due_date = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
     updated_at = Column(
         DateTime(timezone=True),

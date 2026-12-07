@@ -1,8 +1,22 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 TodoPriority = Literal["low", "medium", "high"]
+
+
+def _validate_future_deadline(value: Optional[datetime]) -> Optional[datetime]:
+    """Ensure optional deadline is not in the past."""
+    if value is None:
+        return None
+    normalized = (
+        value.replace(tzinfo=timezone.utc)
+        if value.tzinfo is None
+        else value.astimezone(timezone.utc)
+    )
+    if normalized < datetime.now(timezone.utc):
+        raise ValueError("Deadline (due_date) cannot be in the past")
+    return normalized
 
 
 class TodoBase(BaseModel):
@@ -12,12 +26,16 @@ class TodoBase(BaseModel):
     description: Optional[str] = None
     is_completed: bool = False
     priority: TodoPriority = "medium"
+    due_date: Optional[datetime] = None
 
 
 class TodoCreate(TodoBase):
     """Schema for creating a new Todo."""
 
-    pass
+    @field_validator("due_date")
+    @classmethod
+    def check_due_date_not_past(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return _validate_future_deadline(value)
 
 
 class TodoPutUpdate(BaseModel):
@@ -27,6 +45,12 @@ class TodoPutUpdate(BaseModel):
     description: Optional[str] = Field(...)
     is_completed: bool = Field(...)
     priority: TodoPriority = Field(...)
+    due_date: Optional[datetime] = None
+
+    @field_validator("due_date")
+    @classmethod
+    def check_due_date_not_past(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return _validate_future_deadline(value)
 
 
 class TodoPatchUpdate(BaseModel):
@@ -36,6 +60,12 @@ class TodoPatchUpdate(BaseModel):
     description: Optional[str] = None
     is_completed: Optional[bool] = None
     priority: Optional[TodoPriority] = None
+    due_date: Optional[datetime] = None
+
+    @field_validator("due_date")
+    @classmethod
+    def check_due_date_not_past(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return _validate_future_deadline(value)
 
 
 class TodoResponse(TodoBase):

@@ -8,7 +8,8 @@ todos_handler = {
             "- `title` (required, 1-255 chars)\n"
             "- `description` (optional)\n"
             "- `is_completed` (optional, default `false`)\n"
-            "- `priority` (optional: `low`, `medium`, `high`; default `medium`)\n\n"
+            "- `priority` (optional: `low`, `medium`, `high`; default `medium`)\n"
+            "- `due_date` (optional ISO-8601 datetime, must not be in the past)\n\n"
             "**Returns:** The created todo item."
         ),
         "openapi_extra": {
@@ -20,6 +21,7 @@ todos_handler = {
                             "description": "Cover all CRUD endpoints",
                             "is_completed": False,
                             "priority": "high",
+                            "due_date": "2030-01-15T18:30:00Z",
                         }
                     }
                 }
@@ -62,6 +64,7 @@ todos_handler = {
                             "description": "Replaced description",
                             "is_completed": True,
                             "priority": "low",
+                            "due_date": "2030-02-01T12:00:00Z",
                         }
                     }
                 }
