@@ -1,7 +1,7 @@
+import asyncio
 import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -16,14 +16,9 @@ if str(SRC_DIR) not in sys.path:
 
 os.environ.setdefault("PROJECT_NAME", "FastAPI Todo App")
 os.environ.setdefault("PROJECT_DOMAIN", "localhost")
+os.environ.setdefault("USE_SQLITE", "true")
 
-try:
-    from app.database import Base, get_axentra_db
-except ModuleNotFoundError:
-    # Allow running tests in environments without aiomysql installed (e.g. local Windows)
-    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=MagicMock()):
-        from app.database import Base, get_axentra_db
-
+from app.database import Base, get_axentra_db
 from app.routers import routers
 import modules.V1.TodoManager.models  # noqa: F401  # Register Todo model with Base.metadata
 
@@ -31,12 +26,7 @@ import modules.V1.TodoManager.models  # noqa: F401  # Register Todo model with B
 @pytest.fixture()
 def client():
     """Create a FastAPI TestClient backed by an isolated in-memory SQLite async DB."""
-    import asyncio
-
-    test_engine = create_async_engine(
-        "sqlite+aiosqlite:///:memory:",
-        echo=False,
-    )
+    test_engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
     TestingAsyncSession = sessionmaker(
         bind=test_engine,
         class_=AsyncSession,
@@ -80,16 +70,18 @@ def test_docs_and_openapi_load(client: TestClient):
     assert "/api/v1/todos/{todo_id}" in paths
 
 
-def test_create_todo(client: TestClient):
-    payload = {
-        "title": "Buy groceries",
-        "description": "Milk, eggs, bread",
-        "is_completed": False,
-        "priority": "high",
-    }
-    resp = client.post("/api/v1/todos/", json=payload)
+def test_create_todo_and_defaults(client: TestClient):
+    # Full payload
+    resp = client.post(
+        "/api/v1/todos/",
+        json={
+            "title": "Buy groceries",
+            "description": "Milk, eggs, bread",
+            "is_completed": False,
+            "priority": "high",
+        },
+    )
     assert resp.status_code == 201
-
     body = resp.json()
     assert body["status"] == "success"
     assert body["code"] == 201
@@ -102,20 +94,46 @@ def test_create_todo(client: TestClient):
     assert "created_at" in data
     assert "updated_at" in data
 
+    # Minimal payload uses defaults
+    min_resp = client.post("/api/v1/todos/", json={"title": "Default todo"})
+    assert min_resp.status_code == 201
+    min_data = min_resp.json()["data"]
+    assert min_data["description"] is None
+    assert min_data["is_completed"] is False
+    assert min_data["priority"] == "medium"
 
-def test_list_and_get_single_todo(client: TestClient):
+
+def test_create_todo_validation_errors(client: TestClient):
+    empty_title = client.post("/api/v1/todos/", json={"title": ""})
+    assert empty_title.status_code == 422
+
+    bad_priority = client.post(
+        "/api/v1/todos/",
+        json={"title": "Valid title", "priority": "urgent"},
+    )
+    assert bad_priority.status_code == 422
+
+
+def test_list_filter_paginate_and_get_single_todo(client: TestClient):
     client.post("/api/v1/todos/", json={"title": "Task 1", "is_completed": False, "priority": "low"})
     client.post("/api/v1/todos/", json={"title": "Task 2", "is_completed": True, "priority": "high"})
+    client.post("/api/v1/todos/", json={"title": "Task 3", "is_completed": False, "priority": "medium"})
 
     list_resp = client.get("/api/v1/todos/")
     assert list_resp.status_code == 200
-    assert len(list_resp.json()["data"]) == 2
+    assert len(list_resp.json()["data"]) == 3
 
-    filtered_resp = client.get("/api/v1/todos/?is_completed=true")
-    assert filtered_resp.status_code == 200
-    filtered_data = filtered_resp.json()["data"]
-    assert len(filtered_data) == 1
-    assert filtered_data[0]["title"] == "Task 2"
+    completed_resp = client.get("/api/v1/todos/?is_completed=true")
+    assert completed_resp.status_code == 200
+    assert [t["title"] for t in completed_resp.json()["data"]] == ["Task 2"]
+
+    incomplete_resp = client.get("/api/v1/todos/?is_completed=false")
+    assert incomplete_resp.status_code == 200
+    assert [t["title"] for t in incomplete_resp.json()["data"]] == ["Task 1", "Task 3"]
+
+    paginated_resp = client.get("/api/v1/todos/?skip=1&limit=1")
+    assert paginated_resp.status_code == 200
+    assert [t["title"] for t in paginated_resp.json()["data"]] == ["Task 2"]
 
     single_resp = client.get("/api/v1/todos/1")
     assert single_resp.status_code == 200
@@ -131,6 +149,10 @@ def test_put_full_update_todo(client: TestClient):
         json={"title": "Original", "description": "Old desc", "is_completed": False, "priority": "low"},
     )
     todo_id = create_resp.json()["data"]["id"]
+
+    # PUT requires all fields
+    incomplete_put = client.put(f"/api/v1/todos/{todo_id}", json={"is_completed": True})
+    assert incomplete_put.status_code == 422
 
     put_payload = {
         "title": "Replaced Title",
@@ -169,6 +191,13 @@ def test_patch_partial_update_todo(client: TestClient):
     assert data["title"] == "Keep Title"
     assert data["description"] == "Keep Description"
     assert data["priority"] == "medium"
+
+    patch_title = client.patch(f"/api/v1/todos/{todo_id}", json={"title": "New Title"})
+    assert patch_title.status_code == 200
+    data2 = patch_title.json()["data"]
+    assert data2["title"] == "New Title"
+    assert data2["is_completed"] is True
+    assert data2["description"] == "Keep Description"
 
     missing_patch = client.patch("/api/v1/todos/999", json={"is_completed": True})
     assert missing_patch.status_code == 404
